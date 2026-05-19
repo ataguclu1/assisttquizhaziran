@@ -7,6 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.18.5/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest/dist/hls.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap');
 
@@ -238,12 +239,57 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
   </div>
 </div>
 
+<!-- ═══ AI ASISTAN MODAL ═══ -->
+<div id="modal-ai" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.75);align-items:flex-end;justify-content:flex-end;padding:1rem">
+  <div class="card" style="width:420px;max-width:100%;max-height:80vh;display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:.7rem;padding:1rem 1.2rem;border-bottom:1px solid var(--border)">
+      <span style="font-size:1.1rem">🤖</span>
+      <span style="font-weight:800;color:var(--tt-cyan);flex:1">AI Asistan</span>
+      <div style="display:flex;gap:.4rem">
+        <button class="btn btn-sm" id="ai-tab-quiz" onclick="switchAiTab('quiz')" style="background:var(--tt-cyan);color:#fff;font-size:.75rem">Soru Üret</button>
+        <button class="btn btn-sm" id="ai-tab-chat" onclick="switchAiTab('chat')" style="background:rgba(255,255,255,.08);color:rgba(255,255,255,.7);font-size:.75rem">Analitik</button>
+      </div>
+      <button onclick="closeAiModal()" style="background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:1.2rem;padding:.2rem">✕</button>
+    </div>
+    <!-- Quiz Generate Tab -->
+    <div id="ai-panel-quiz" style="flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.8rem">
+      <div class="fg" style="margin:0"><label>Konu</label><input type="text" id="ai-topic" placeholder="Örn: Türk tarihi, matematik, coğrafya..." onkeydown="if(event.key==='Enter')aiGenerateQuiz()"></div>
+      <div class="fg" style="margin:0"><label>Soru Sayısı</label><input type="number" id="ai-count" value="10" min="3" max="20"></div>
+      <button class="btn btn-primary" onclick="aiGenerateQuiz()" id="ai-gen-btn">✨ Oluştur</button>
+      <div id="ai-quiz-result" style="display:none;flex-direction:column;gap:.6rem"></div>
+    </div>
+    <!-- Analytics Chat Tab -->
+    <div id="ai-panel-chat" style="flex:1;overflow-y:auto;display:none;flex-direction:column">
+      <div id="ai-chat-msgs" style="flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.7rem;min-height:200px"></div>
+      <div style="padding:.8rem;border-top:1px solid var(--border);display:flex;gap:.6rem">
+        <input type="text" id="ai-chat-input" placeholder="Örn: En çok hata yapılan soru nedir?" style="flex:1;background:rgba(255,255,255,.08);border:1px solid var(--border);color:#fff;border-radius:8px;padding:.5rem .8rem;font-size:.85rem" onkeydown="if(event.key==='Enter')aiSendChat()">
+        <button class="btn btn-sm btn-primary" onclick="aiSendChat()">Gönder</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ RADYO PANELİ ═══ -->
+<div id="radio-panel" style="display:none;position:fixed;bottom:5rem;right:1rem;z-index:8000;background:#0d2040;border:1px solid var(--border);border-radius:12px;padding:1rem;min-width:250px;box-shadow:0 8px 32px rgba(0,0,0,.5)">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.8rem">
+    <span style="font-weight:700;color:var(--tt-cyan);font-size:.9rem">📻 Canlı Radyo</span>
+    <button onclick="closeRadio()" style="background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:1rem">✕</button>
+  </div>
+  <audio id="radio-audio" crossorigin="anonymous"></audio>
+  <div style="display:flex;flex-direction:column;gap:.4rem" id="radio-list"></div>
+  <div style="margin-top:.8rem;display:flex;align-items:center;gap:.6rem;padding-top:.6rem;border-top:1px solid var(--border)">
+    <button id="radio-playbtn" onclick="toggleRadio()" style="background:var(--tt-cyan);border:none;color:#fff;border-radius:50%;width:34px;height:34px;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center">▶</button>
+    <span id="radio-now" style="font-size:.78rem;color:rgba(255,255,255,.6);flex:1">Kanal seçin</span>
+  </div>
+</div>
+
 <!-- ═══ ADMIN PANEL ═══ -->
 <div id="screen-admin" class="screen">
   <div class="ahdr">
     <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/AssisTT_logo.svg/960px-AssisTT_logo.svg.png" alt="AssisTT" style="height:28px">
     <span style="font-size:1.1rem;font-weight:800;flex:1">Quiz <span style="color:var(--tt-cyan)">Time</span> <span style="font-size:.8rem;color:rgba(255,255,255,.4);font-weight:600" id="admin-role-label">Yönetici Paneli</span></span>
     <span style="font-size:.8rem;color:rgba(255,255,255,.6);margin-right:.5rem" id="admin-user-label"></span>
+    <button class="btn btn-sm" style="background:rgba(0,181,226,.15);border:1px solid var(--tt-cyan);color:var(--tt-cyan)" onclick="openAiModal()" title="AI Asistan">🤖 AI</button>
     <button class="btn btn-sm btn-outline" id="btn-changepw-hdr" onclick="showChangePw()" style="display:none">🔑 Şifre</button>
     <button class="btn btn-sm btn-outline" onclick="logout()">Çıkış</button>
     <button class="btn btn-sm btn-success" onclick="startLobby()">▶ Lobiyi Başlat</button>
@@ -421,6 +467,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
 
 <canvas id="confetti-canvas"></canvas>
 <button class="music-btn" id="music-btn" onclick="toggleMusic()" title="Müzik">🎵</button>
+<button class="music-btn" onclick="toggleRadioPanel()" title="Canlı Radyo" style="bottom:4rem">📻</button>
 
 <script>
 // ══════════════════════ SOCKET.IO ══════════════════════
@@ -428,6 +475,7 @@ const socket = io({ path: '/api/socket.io', reconnectionAttempts: 10, reconnecti
 socket.on('connect', () => console.log('Socket bağlandı:', socket.id));
 socket.on('connect_error', err => console.error('Bağlantı hatası:', err.message));
 socket.on('host-disconnected', () => { toast('⚠️ Oturum yöneticisi ayrıldı.'); show('landing'); });
+socket.on('game-stopped', () => { stopBgMusic(); toast('⏹ Oturum yönetici tarafından durduruldu.'); show('landing'); });
 
 // ══════════════════════ AUDIO ENGINE ══════════════════════
 const AC = new (window.AudioContext || window.webkitAudioContext)();
@@ -458,157 +506,94 @@ function sfxReveal()   { [400,500,600,700].forEach((f,i)=>playNote(f,'sine',.1,.
 function sfxFanfare()  { [523,659,784,1047].forEach((f,i)=>playNote(f,'sine',.22,.3,sfxGain,i*.13)); }
 function sfxCountdown(){ playNote(880,'sine',.05,.2,sfxGain); }
 
-// ── MUSIC ENGINE (hyper-energetic) ──────────────────────────────────
-function kick(now) {
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.connect(g); g.connect(musicGain);
-  o.type = 'sine';
-  o.frequency.setValueAtTime(180, now);
-  o.frequency.exponentialRampToValueAtTime(30, now + 0.14);
-  g.gain.setValueAtTime(0.55, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-  o.start(now); o.stop(now + 0.25);
+// ── MUSIC ENGINE (Kahoot-style lookahead scheduler, PAT-based) ────────
+const _BPM = { lobby:132, question:160 };
+let _bpm = 132, _step = 0, _nextT = 0, _schedTimer = null;
+const _LOOK = 0.12, _SCHED = 45;
+
+const PAT_LOBBY = {
+  mel:  [659,0,784,659,587,659,784,880, 784,659,587,0,659,784,659,587,
+         523,587,659,587,523,0,659,784, 880,784,659,523,587,659,784,659],
+  bass: [131,0,0,131,0,0,131,0,110,0,0,110,0,0,110,0,
+         175,0,0,175,0,0,175,0,196,0,0,196,0,0,196,0],
+  kick: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0, 1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+  snr:  [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0, 0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+  hat:  [1,0,1,0,1,0,1,0,1,1,1,0,1,0,1,0, 1,0,1,0,1,0,1,0,1,1,1,0,1,0,1,0],
+  chd:  [[261,330,392],[220,277,330],[175,220,261],[196,247,294]],
+  cp:   [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0, 1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+  steps:32
+};
+const PAT_QUESTION = {
+  mel:  [880,0,880,0,784,659,0,784, 784,880,784,0,659,0,523,659,
+         880,0,0,880,784,0,659,784, 523,659,784,659,523,0,440,523],
+  bass: [220,0,220,0,220,0,220,0,196,0,196,0,196,0,196,0,
+         175,0,175,0,175,0,175,0,196,0,196,0,220,0,220,0],
+  kick: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0, 1,0,0,0,1,0,0,0,1,0,1,0,1,0,0,0],
+  snr:  [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0, 0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+  hat:  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  chd:  [[220,262,330],[196,233,294],[175,208,262],[196,233,294]],
+  cp:   [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0, 1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+  steps:32
+};
+
+function _mk(t) {
+  const o=AC.createOscillator(),g=AC.createGain();
+  o.connect(g);g.connect(musicGain);o.type='sine';
+  o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(35,t+0.15);
+  g.gain.setValueAtTime(0.6,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.22);
+  o.start(t);o.stop(t+0.25);
 }
-function snare(now) {
-  const g = AC.createGain();
-  g.connect(musicGain);
-  g.gain.setValueAtTime(0.28, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-  const buf = AC.createBuffer(1, AC.sampleRate * 0.15, AC.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 0.8);
-  const s = AC.createBufferSource(); s.buffer = buf; s.connect(g); s.start(now);
-  // tone layer
-  const o = AC.createOscillator(), og = AC.createGain();
-  o.connect(og); og.connect(musicGain);
-  o.type = 'triangle'; o.frequency.value = 220;
-  og.gain.setValueAtTime(0.08, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-  o.start(now); o.stop(now + 0.1);
+function _sn(t) {
+  const g=AC.createGain();g.connect(musicGain);
+  g.gain.setValueAtTime(0.22,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.14);
+  const buf=AC.createBuffer(1,Math.floor(AC.sampleRate*0.14),AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,0.7);
+  const s=AC.createBufferSource();s.buffer=buf;s.connect(g);s.start(t);
+  const o=AC.createOscillator(),og=AC.createGain();
+  o.connect(og);og.connect(musicGain);o.type='triangle';o.frequency.value=200;
+  og.gain.setValueAtTime(0.06,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.08);
+  o.start(t);o.stop(t+0.09);
 }
-function hihat(now, open) {
-  const g = AC.createGain(); g.connect(musicGain);
-  const dur = open ? 0.12 : 0.032;
-  g.gain.setValueAtTime(open ? 0.045 : 0.032, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  const buf = AC.createBuffer(1, AC.sampleRate * dur, AC.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 0.4);
-  const s = AC.createBufferSource(); s.buffer = buf; s.connect(g); s.start(now);
+function _ht(t) {
+  const g=AC.createGain();g.connect(musicGain);
+  g.gain.setValueAtTime(0.02,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.022);
+  const buf=AC.createBuffer(1,Math.floor(AC.sampleRate*0.022),AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const s=AC.createBufferSource();s.buffer=buf;s.connect(g);s.start(t);
 }
-function bass(now, freq, dur) {
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.connect(g); g.connect(musicGain);
-  o.type = 'sawtooth'; o.frequency.value = freq;
-  g.gain.setValueAtTime(0.18, now);
-  g.gain.setValueAtTime(0.12, now + dur * 0.6);
-  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  o.start(now); o.stop(now + dur + 0.02);
+function _nt(freq,type,dur,vol,t,fc) {
+  if(!freq||vol<=0)return;
+  const o=AC.createOscillator(),g=AC.createGain();
+  if(fc){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=fc;f.Q.value=1.2;o.connect(f);f.connect(g);}
+  else o.connect(g);
+  g.connect(musicGain);o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.012);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dur);o.start(t);o.stop(t+dur+0.01);
 }
-function lead(now, freq, dur, vol) {
-  const o = AC.createOscillator(), g = AC.createGain(), filt = AC.createBiquadFilter();
-  o.connect(filt); filt.connect(g); g.connect(musicGain);
-  filt.type = 'lowpass'; filt.frequency.value = 2800; filt.Q.value = 2;
-  o.type = 'square'; o.frequency.value = freq;
-  g.gain.setValueAtTime(0, now);
-  g.gain.linearRampToValueAtTime(vol, now + 0.015);
-  g.gain.setValueAtTime(vol * 0.7, now + dur * 0.5);
-  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  o.start(now); o.stop(now + dur + 0.02);
+function _ch(freqs,dur,vol,t){freqs.forEach(f=>_nt(f,'triangle',dur,vol,t,null));}
+
+function _schedStep(step,t,pat,s16) {
+  const i=step%pat.steps;
+  if(pat.kick[i]) _mk(t);
+  if(pat.snr[i])  _sn(t);
+  if(pat.hat[i])  _ht(t);
+  if(pat.mel[i])  _nt(pat.mel[i],'square',s16*0.72,0.04,t,2200);
+  if(pat.bass[i]) _nt(pat.bass[i],'sawtooth',s16*1.85,0.16,t,380);
+  if(pat.cp[i]) { const ci=Math.floor(i/8)%pat.chd.length; _ch(pat.chd[ci],s16*3.8,0.024,t); }
 }
-function chord(now, freqs, dur, vol) {
-  freqs.forEach(f => {
-    const o = AC.createOscillator(), g = AC.createGain();
-    o.connect(g); g.connect(musicGain);
-    o.type = 'sawtooth'; o.frequency.value = f;
-    g.gain.setValueAtTime(vol, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    o.start(now); o.stop(now + dur + 0.01);
-  });
+function _loop() {
+  if(!musicOn)return;
+  const pat=currentMusicStyle==='question'?PAT_QUESTION:PAT_LOBBY;
+  const s16=60/_bpm/4;
+  while(_nextT<AC.currentTime+_LOOK){_schedStep(_step,_nextT,pat,s16);_nextT+=s16;_step++;}
+  _schedTimer=setTimeout(_loop,_SCHED);
 }
-
-function startBgMusic(style = 'lobby') {
-  stopBgMusic();
-  if (!musicOn) return;
-  currentMusicStyle = style;
-
-  const BPM   = style === 'question' ? 175 : 148;
-  const beat  = 60 / BPM;           // one quarter-note
-  const s16   = beat / 4;           // one sixteenth-note
-
-  // ── Lobby: funky driving groove ──────────────────────────────────
-  const LOBBY_BASS  = [131,131,147,131, 131,131,147,175, 117,117,131,117, 117,117,131,147];
-  const LOBBY_MEL   = [523,0,659,0,784,659,0,784, 880,0,784,659,0,523,659,0,
-                       523,0,659,0,784,659,523,0,  440,0,523,659,0,784,659,523];
-  // ── Question: frantic rave lead ───────────────────────────────────
-  const Q_BASS      = [220,220,220,247, 220,220,262,220, 196,196,220,196, 196,196,220,247];
-  const Q_MEL       = [784,880,988,784, 1047,988,880,784, 784,880,784,698, 784,698,784,880,
-                       988,1047,988,880, 784,880,988,784, 698,784,698,659, 698,659,698,784];
-
-  const bassNotes = style === 'question' ? Q_BASS : LOBBY_BASS;
-  const melNotes  = style === 'question' ? Q_MEL  : LOBBY_MEL;
-
-  // kick/snare/hat patterns (16 steps per bar)
-  const kickPat  = style === 'question'
-    ? [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0]  // four-on-the-floor rave
-    : [1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0]; // syncopated funk
-  const snarePat = style === 'question'
-    ? [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0]
-    : [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0];
-  const hatPat   = style === 'question'
-    ? [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]   // every 16th
-    : [1,0,1,0,1,0,1,1,1,0,1,0,1,1,1,0];
-  const openHat  = style === 'question'
-    ? [0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0]
-    : [0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0];
-
-  // Chord stabs (lobby only)
-  const CHORDS = [[261,329,392],[293,369,440],[220,277,349],[246,311,369]];
-  const chordPat = [1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0];
-
-  let step = 0;
-  const BAR = 16;
-
-  function tick() {
-    if (!musicOn) return;
-    const now = AC.currentTime;
-    const i16 = step % BAR;
-
-    // Drums
-    if (kickPat[i16])  kick(now);
-    if (snarePat[i16]) snare(now);
-    if (hatPat[i16])   hihat(now, false);
-    if (openHat[i16])  hihat(now, true);
-
-    // Extra double-kick on question mode every 4th bar buildup
-    if (style === 'question' && i16 === 12 && Math.floor(step / BAR) % 2 === 1) kick(now);
-
-    // Bass line
-    const bf = bassNotes[i16];
-    if (bf) bass(now, bf, s16 * 1.8);
-
-    // Melody lead (every 2 steps for a bit of rest, louder in question mode)
-    const mf = melNotes[step % melNotes.length];
-    if (mf) lead(now, mf, s16 * (style === 'question' ? 1.6 : 1.4), style === 'question' ? 0.055 : 0.04);
-
-    // Chord stabs (lobby only, on accent beats)
-    if (style !== 'question' && chordPat[i16]) {
-      const ch = CHORDS[Math.floor(step / BAR) % CHORDS.length];
-      chord(now, ch, s16 * 2.5, 0.022);
-    }
-
-    // Rave chord stabs on question every 8 steps
-    if (style === 'question' && i16 % 8 === 0) {
-      const f = bassNotes[i16] * 2;
-      chord(now, [f, f*1.25, f*1.5], beat * 0.4, 0.028);
-    }
-
-    step++;
-    bgMusicTimer = setTimeout(tick, s16 * 1000);
-  }
-  tick();
+function startBgMusic(style='lobby') {
+  stopBgMusic();if(!musicOn)return;
+  currentMusicStyle=style;_bpm=_BPM[style]||132;_step=0;_nextT=AC.currentTime+0.08;_loop();
 }
-function stopBgMusic() { if (bgMusicTimer) { clearTimeout(bgMusicTimer); bgMusicTimer = null; } }
-function setBgMusic(s) { currentMusicStyle = s; startBgMusic(s); }
+function stopBgMusic() { if(_schedTimer){clearTimeout(_schedTimer);_schedTimer=null;} }
+function setBgMusic(s) { startBgMusic(s); }
 function toggleMusic() {
   musicOn = !musicOn;
   document.getElementById('music-btn').style.opacity = musicOn ? '1' : '0.4';
@@ -1012,7 +997,8 @@ function startLobby() {
   isHost = true; players = []; curQIdx = 0;
   gamePin = String(Math.floor(100000 + Math.random() * 900000));
 
-  socket.emit('create-session', { pin: gamePin, questions });
+  const title = (document.getElementById('quiz-title')?.value || 'AssisTT Eğitim Quiz').trim();
+  socket.emit('create-session', { pin: gamePin, questions, title, hostSicil: currentSicil });
   show('host');
   document.getElementById('game-pin').textContent = gamePin;
   document.getElementById('player-count').textContent = '0';
@@ -1402,6 +1388,161 @@ async function handleExcelUpload(event) {
     reader.readAsArrayBuffer(file);
   }catch(er){toast('❌ Dosya hatası: '+er.message);}
   event.target.value='';
+}
+
+// ══════════════════════ RADYO PLAYER ══════════════════════
+const RADIO_STATIONS = [
+  { name:'TRT Radyo 1',     url:'https://radio.bbc.co.uk/radio1/mp3.m3u' },
+  { name:'TRT Radyo 3',     url:'https://radyo3.trt.com.tr/master.m3u8' },
+  { name:'TRT Nağme',       url:'https://nagme.trt.com.tr/master.m3u8' },
+  { name:'Radyo D',         url:'https://playerservices.streamtheworld.com/api/livestream-redirect/RADYO_D.mp3' },
+  { name:'Virgin Radio TR', url:'https://playerservices.streamtheworld.com/api/livestream-redirect/VIRGIN_RADIO_TR.mp3' },
+];
+let radioHls = null, radioPlaying = false, radioCurrent = -1;
+
+function _buildRadioList() {
+  const list = document.getElementById('radio-list');
+  if (!list || list.children.length) return;
+  RADIO_STATIONS.forEach((st, i) => {
+    const btn = document.createElement('button');
+    btn.id = 'radio-s-' + i;
+    btn.textContent = st.name;
+    btn.style.cssText = 'width:100%;text-align:left;background:rgba(255,255,255,.06);border:none;color:rgba(255,255,255,.85);padding:.45rem .7rem;border-radius:7px;cursor:pointer;font-size:.82rem;font-family:inherit';
+    btn.onmouseover = () => btn.style.background = 'rgba(0,181,226,.25)';
+    btn.onmouseout  = () => btn.style.background = (radioCurrent===i ? 'rgba(0,181,226,.35)' : 'rgba(255,255,255,.06)');
+    btn.onclick = () => radioSelect(i);
+    list.appendChild(btn);
+  });
+}
+function toggleRadioPanel() {
+  const p = document.getElementById('radio-panel');
+  if (!p) return;
+  p.style.display = p.style.display === 'flex' ? 'none' : 'flex';
+  p.style.flexDirection = 'column';
+  _buildRadioList();
+}
+function closeRadio() {
+  document.getElementById('radio-panel').style.display = 'none';
+}
+function radioSelect(i) {
+  radioCurrent = i;
+  document.querySelectorAll('[id^="radio-s-"]').forEach((b,j)=>{
+    b.style.background = j===i ? 'rgba(0,181,226,.35)' : 'rgba(255,255,255,.06)';
+  });
+  document.getElementById('radio-now').textContent = RADIO_STATIONS[i].name;
+  _radioLoad(RADIO_STATIONS[i].url);
+}
+function _radioLoad(url) {
+  const audio = document.getElementById('radio-audio');
+  if (radioHls) { radioHls.destroy(); radioHls = null; }
+  if (Hls.isSupported() && (url.includes('.m3u8') || url.includes('.m3u'))) {
+    radioHls = new Hls();
+    radioHls.loadSource(url);
+    radioHls.attachMedia(audio);
+    radioHls.on(Hls.Events.MANIFEST_PARSED, () => { audio.play(); radioPlaying = true; _updateRadioBtn(); });
+    radioHls.on(Hls.Events.ERROR, (e,d) => { if(d.fatal) toast('📻 Akış yüklenemedi'); });
+  } else {
+    audio.src = url;
+    audio.play().catch(() => toast('📻 Tarayıcı bu akışı desteklemiyor olabilir.'));
+    radioPlaying = true; _updateRadioBtn();
+  }
+}
+function toggleRadio() {
+  const audio = document.getElementById('radio-audio');
+  if (radioCurrent < 0) { toast('📻 Önce bir kanal seçin'); return; }
+  if (radioPlaying) { audio.pause(); radioPlaying = false; }
+  else { audio.play().catch(()=>{}); radioPlaying = true; }
+  _updateRadioBtn();
+}
+function _updateRadioBtn() {
+  const btn = document.getElementById('radio-playbtn');
+  if (btn) btn.textContent = radioPlaying ? '⏸' : '▶';
+}
+
+// ══════════════════════ AI WIDGET ══════════════════════
+let aiCurrentTab = 'quiz';
+function openAiModal() {
+  const m = document.getElementById('modal-ai');
+  m.style.display = 'flex';
+  if (!document.getElementById('ai-chat-msgs').children.length) {
+    _aiChatAppend('bot', '👋 Merhaba! Sana quiz sonuçları ve performans verileri hakkında yardımcı olabilirim. Ne öğrenmek istersin?');
+  }
+}
+function closeAiModal() { document.getElementById('modal-ai').style.display = 'none'; }
+function switchAiTab(tab) {
+  aiCurrentTab = tab;
+  document.getElementById('ai-panel-quiz').style.display = tab==='quiz' ? 'flex' : 'none';
+  document.getElementById('ai-panel-chat').style.display = tab==='chat' ? 'flex' : 'none';
+  document.getElementById('ai-tab-quiz').style.background = tab==='quiz' ? 'var(--tt-cyan)' : 'rgba(255,255,255,.08)';
+  document.getElementById('ai-tab-quiz').style.color = tab==='quiz' ? '#fff' : 'rgba(255,255,255,.7)';
+  document.getElementById('ai-tab-chat').style.background = tab==='chat' ? 'var(--tt-cyan)' : 'rgba(255,255,255,.08)';
+  document.getElementById('ai-tab-chat').style.color = tab==='chat' ? '#fff' : 'rgba(255,255,255,.7)';
+}
+async function aiGenerateQuiz() {
+  const topic = document.getElementById('ai-topic').value.trim();
+  const count = parseInt(document.getElementById('ai-count').value) || 10;
+  if (!topic) { toast('Konu girin'); return; }
+  const btn = document.getElementById('ai-gen-btn');
+  btn.textContent = '⏳ Üretiliyor...'; btn.disabled = true;
+  const res = document.getElementById('ai-quiz-result');
+  res.style.display = 'none'; res.innerHTML = '';
+  try {
+    const data = await apiCall('/ai/generate-quiz', 'POST', { topic, count });
+    if (!data.questions?.length) { toast('Soru üretilemedi'); return; }
+    res.style.display = 'flex';
+    data.questions.forEach((q, qi) => {
+      const d = document.createElement('div');
+      d.style.cssText = 'background:rgba(255,255,255,.06);border-radius:8px;padding:.7rem;font-size:.82rem';
+      const correct = q.answers.find(a => a.correct);
+      d.innerHTML = `<div style="font-weight:700;margin-bottom:.3rem">${qi+1}. ${q.question}</div>` +
+        q.answers.map(a => `<div style="color:${a.correct?'#4ade80':'rgba(255,255,255,.55)'}">${a.correct?'✓':'·'} ${a.text}</div>`).join('') +
+        `<div style="color:rgba(255,255,255,.4);margin-top:.3rem;font-size:.75rem">Süre: ${q.timeLimit}s</div>`;
+      res.appendChild(d);
+    });
+    const addBtn = document.createElement('button');
+    addBtn.className = 'btn btn-success';
+    addBtn.textContent = `✅ ${data.questions.length} Soruyu Ekle`;
+    addBtn.onclick = () => {
+      data.questions.forEach(q => questions.push({
+        question: q.question,
+        answers: q.answers.map(a=>a.text),
+        correct: q.answers.findIndex(a=>a.correct),
+        timeLimit: q.timeLimit
+      }));
+      renderQL();
+      closeAiModal();
+      toast(`✅ ${data.questions.length} AI sorusu eklendi!`);
+    };
+    res.appendChild(addBtn);
+  } catch(e) { toast('❌ AI hatası: ' + (e.message||'Bilinmeyen hata')); }
+  finally { btn.textContent = '✨ Oluştur'; btn.disabled = false; }
+}
+function _aiChatAppend(role, text) {
+  const msgs = document.getElementById('ai-chat-msgs');
+  const d = document.createElement('div');
+  d.style.cssText = `max-width:85%;padding:.55rem .8rem;border-radius:10px;font-size:.82rem;line-height:1.4;` +
+    (role==='user'
+      ? 'align-self:flex-end;background:var(--tt-cyan);color:#fff;margin-left:auto'
+      : 'align-self:flex-start;background:rgba(255,255,255,.1);color:rgba(255,255,255,.9)');
+  d.textContent = text;
+  msgs.appendChild(d);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+async function aiSendChat() {
+  const inp = document.getElementById('ai-chat-input');
+  const msg = inp.value.trim();
+  if (!msg) return;
+  inp.value = '';
+  _aiChatAppend('user', msg);
+  _aiChatAppend('bot', '⏳ Düşünüyorum...');
+  try {
+    const data = await apiCall('/ai/chat', 'POST', { message: msg });
+    const msgs = document.getElementById('ai-chat-msgs');
+    msgs.lastChild.textContent = data.reply || '—';
+  } catch(e) {
+    const msgs = document.getElementById('ai-chat-msgs');
+    msgs.lastChild.textContent = '❌ Hata: ' + (e.message||'AI yanıt vermedi');
+  }
 }
 
 // ══════════════════════ ANSWER TEXT NORMALIZER ══════════════════════

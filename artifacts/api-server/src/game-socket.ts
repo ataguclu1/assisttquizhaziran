@@ -1,6 +1,8 @@
 import { Server as SocketIOServer } from "socket.io";
 import type { Server as HttpServer } from "node:http";
 import { logger } from "./lib/logger";
+import { db } from "@workspace/db";
+import { sql } from "drizzle-orm";
 
 interface PlayerData {
   name: string;
@@ -13,11 +15,14 @@ interface PlayerData {
 interface GameSession {
   pin: string;
   hostSocketId: string;
+  hostSicil?: string;
+  title?: string;
   phase: "lobby" | "question" | "reveal" | "leaderboard" | "end";
   qIdx: number;
   questions: unknown[];
   players: Map<string, PlayerData>;
   qStartTs: number;
+  startedAt?: Date;
 }
 
 const sessions = new Map<string, GameSession>();
@@ -32,16 +37,19 @@ export function setupSocketIO(httpServer: HttpServer) {
     logger.info({ socketId: socket.id }, "Socket connected");
 
     // ── HOST: Create session ──────────────────────────────────────────────
-    socket.on("create-session", (data: { pin: string; questions: unknown[] }) => {
-      const { pin, questions } = data;
+    socket.on("create-session", (data: { pin: string; questions: unknown[]; title?: string; hostSicil?: string }) => {
+      const { pin, questions, title, hostSicil } = data;
       sessions.set(pin, {
         pin,
         hostSocketId: socket.id,
+        hostSicil,
+        title,
         phase: "lobby",
         qIdx: 0,
         questions,
         players: new Map(),
         qStartTs: 0,
+        startedAt: new Date(),
       });
       socket.join(`game-${pin}`);
       socket.data.pin = pin;
@@ -76,7 +84,6 @@ export function setupSocketIO(httpServer: HttpServer) {
 
       socket.emit("join-success", { pin, name });
 
-      // Notify host directly using socket id room (each socket auto-joins its id room)
       io.to(session.hostSocketId).emit("player-joined", {
         name, avatar, playerCount: session.players.size, players: getPlayersArray(session),
       });
@@ -105,6 +112,7 @@ export function setupSocketIO(httpServer: HttpServer) {
       session.phase = "question";
       session.qIdx = 0;
       session.qStartTs = Date.now();
+      session.startedAt = new Date();
 
       const q = getQuestionForPlayers(session, 0);
       io.to(`game-${data.pin}`).emit("game-started", {
@@ -203,12 +211,25 @@ export function setupSocketIO(httpServer: HttpServer) {
       if (!session || session.hostSocketId !== socket.id) return;
 
       session.phase = "end";
-      io.to(`game-${data.pin}`).emit("game-ended", {
-        leaderboard: getSortedLeaderboard(session),
+      const leaderboard = getSortedLeaderboard(session);
+      io.to(`game-${data.pin}`).emit("game-ended", { leaderboard });
+
+      saveGameSession(session, leaderboard).catch(e => logger.error({ err: e }, "Failed to save session"));
+      sessions.delete(data.pin);
+      logger.info({ pin: data.pin }, "Game ended");
+    });
+
+    // ── HOST: Cancel/Stop mid-game ────────────────────────────────────────
+    socket.on("host-cancel", (data: { pin: string }) => {
+      const session = sessions.get(data.pin);
+      if (!session) return;
+
+      io.to(`game-${data.pin}`).emit("game-stopped", {
+        message: "Oturum yöneticisi tarafından durduruldu.",
       });
 
       sessions.delete(data.pin);
-      logger.info({ pin: data.pin }, "Game ended");
+      logger.info({ pin: data.pin }, "Game cancelled by host");
     });
 
     // ── Disconnect ────────────────────────────────────────────────────────
@@ -221,7 +242,6 @@ export function setupSocketIO(httpServer: HttpServer) {
         const session = sessions.get(pin);
         if (session) {
           if (isHost) {
-            // Host disconnected — notify all players
             io.to(`game-${pin}`).emit("host-disconnected");
             sessions.delete(pin);
           } else if (name) {
@@ -237,6 +257,34 @@ export function setupSocketIO(httpServer: HttpServer) {
   });
 
   return io;
+}
+
+async function saveGameSession(session: GameSession, leaderboard: unknown[]) {
+  try {
+    await db.execute(sql`
+      INSERT INTO game_sessions (pin, title, host_sicil, question_count, player_count, questions, results, started_at, ended_at)
+      VALUES (
+        ${session.pin},
+        ${session.title || null},
+        ${session.hostSicil || null},
+        ${session.questions.length},
+        ${session.players.size},
+        ${JSON.stringify(session.questions)}::jsonb,
+        ${JSON.stringify({
+          leaderboard,
+          playerAnswers: [...session.players.entries()].map(([name, p]) => ({
+            name,
+            score: p.score,
+            answers: p.answers,
+          })),
+        })}::jsonb,
+        ${session.startedAt?.toISOString() || new Date().toISOString()},
+        ${new Date().toISOString()}
+      )
+    `);
+  } catch (e) {
+    logger.error({ err: e }, "Failed to save game session to DB");
+  }
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -277,7 +325,7 @@ function calculateScores(session: GameSession, qIdx: number) {
   const correctIndexes = getCorrectIndexes(q);
   const pts = (q["pts"] as string) || "standard";
   const multiplier = pts === "double" ? 2 : pts === "none" ? 0 : 1;
-  const maxTime = ((q["time"] as number) || 20) * 1000; // ms
+  const maxTime = ((q["time"] as number) || 20) * 1000;
   const qStart = session.qStartTs;
 
   session.players.forEach(player => {
@@ -285,8 +333,6 @@ function calculateScores(session: GameSession, qIdx: number) {
     if (ans === undefined) return;
     if (!correctIndexes.includes(ans.choice)) return;
 
-    // Speed-based scoring: base 1000 pts, faster = more pts
-    // Min 500 pts for correct, max 1000 pts for instant answer
     const elapsed = Math.max(0, ans.ts - qStart);
     const speed = Math.max(0, 1 - elapsed / maxTime);
     const base = 1000 * multiplier;
