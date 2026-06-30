@@ -1,0 +1,62 @@
+2026-06-30T10:31:25.931088072Z ==> Cloning from https://github.com/ataguclu1/assisttquiz6
+2026-06-30T10:31:31.9103973Z ==> Checking out commit 6239dcc6fe4d4ce881a17f868fb8586e91da644f in branch main
+2026-06-30T10:31:34.109347805Z ==> Using Node.js version 24.14.1 (default)
+2026-06-30T10:31:34.117572054Z ==> Docs on specifying a Node.js version: https://render.com/docs/node-version
+2026-06-30T10:31:34.182948853Z ==> Running build command 'npx pnpm@10.26.1 install && npx pnpm@10.26.1 --filter @workspace/db run push && npx pnpm@10.26.1 --filter @workspace/api-server run build'...
+2026-06-30T10:31:56.837820645Z 
+2026-06-30T10:31:56.837854696Z > @workspace/db@0.0.0 push /opt/render/project/src/lib/db
+2026-06-30T10:31:56.837867746Z > drizzle-kit push --config ./drizzle.config.ts
+2026-06-30T10:31:56.837874567Z 
+2026-06-30T10:31:56.992872221Z Reading config file '/opt/render/project/src/lib/db/drizzle.config.ts'
+2026-06-30T10:31:57.537741686Z Using 'pg' driver for database querying
+2026-06-30T10:31:57.877349678Z [⣷] Pulling schema from database...
+2026-06-30T10:31:57.941406331Z [✓] Pulling schema from database...
+2026-06-30T10:31:58.059532179Z [✓] Changes applied
+2026-06-30T10:31:59.039680889Z 
+2026-06-30T10:31:59.03970578Z > @workspace/api-server@0.0.0 build /opt/render/project/src/artifacts/api-server
+2026-06-30T10:31:59.03971391Z > node ./build.mjs
+2026-06-30T10:31:59.039720201Z 
+2026-06-30T10:31:59.768625608Z 
+2026-06-30T10:31:59.772346532Z   dist/index.mjs                       3.3mb ⚠️
+2026-06-30T10:31:59.772356032Z   dist/pino-worker.mjs               153.4kb
+2026-06-30T10:31:59.772359492Z   dist/pino-file.mjs                 142.1kb
+2026-06-30T10:31:59.772362662Z   dist/pino-pretty.mjs               114.6kb
+2026-06-30T10:31:59.772365692Z   dist/thread-stream-worker.mjs        7.3kb
+2026-06-30T10:31:59.772368642Z   dist/index.mjs.map                   7.2mb
+2026-06-30T10:31:59.772371582Z   dist/pino-worker.mjs.map           256.9kb
+2026-06-30T10:31:59.772374673Z   dist/pino-file.mjs.map             229.0kb
+2026-06-30T10:31:59.772377642Z   dist/pino-pretty.mjs.map           204.0kb
+2026-06-30T10:31:59.772380623Z   dist/thread-stream-worker.mjs.map   12.0kb
+2026-06-30T10:31:59.772383543Z 
+2026-06-30T10:31:59.772387253Z ⚡ Done in 672ms
+2026-06-30T10:32:03.230050679Z ==> Uploading build...
+2026-06-30T10:32:13.966667167Z ==> Uploaded in 3.8s. Compression took 7.0s
+2026-06-30T10:32:13.985522462Z ==> Build successful 🎉
+2026-06-30T10:32:17.078941228Z ==> Deploying...
+2026-06-30T10:32:17.153727369Z ==> Setting WEB_CONCURRENCY=1 by default, based on available CPUs in the instance
+2026-06-30T10:32:37.733883499Z ==> Running 'node artifacts/api-server/dist/index.mjs'
+2026-06-30T10:32:39.430289819Z file:///opt/render/project/src/artifacts/api-server/dist/index.mjs:93433
+2026-06-30T10:32:39.43031604Z   throw new Error(
+2026-06-30T10:32:39.430320711Z         ^
+2026-06-30T10:32:39.430324181Z 
+2026-06-30T10:32:39.430328571Z Error: AI_INTEGRATIONS_OPENAI_BASE_URL must be set. Did you forget to provision the OpenAI AI integration?
+2026-06-30T10:32:39.430334742Z     at file:///opt/render/project/src/artifacts/api-server/dist/index.mjs:93433:9
+2026-06-30T10:32:39.430338612Z     at ModuleJob.run (node:internal/modules/esm/module_job:430:25)
+2026-06-30T10:32:39.430341962Z     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:661:26)
+2026-06-30T10:32:39.430345613Z     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+2026-06-30T10:32:39.430348753Z 
+2026-06-30T10:32:39.430352203Z Node.js v24.14.1
+2026-06-30T10:32:43.047634991Z ==> Exited with status 1
+2026-06-30T10:32:43.050350096Z ==> Common ways to troubleshoot your deploy: https://render.com/docs/troubleshooting-deploys
+2026-06-30T10:32:48.33134753Z ==> Running 'node artifacts/api-server/dist/index.mjs'
+2026-06-30T10:32:50.021139212Z file:///opt/render/project/src/artifacts/api-server/dist/index.mjs:93433
+2026-06-30T10:32:50.021171834Z   throw new Error(
+2026-06-30T10:32:50.021174764Z         ^
+2026-06-30T10:32:50.021176794Z 
+2026-06-30T10:32:50.021179424Z Error: AI_INTEGRATIONS_OPENAI_BASE_URL must be set. Did you forget to provision the OpenAI AI integration?
+2026-06-30T10:32:50.021183574Z     at file:///opt/render/project/src/artifacts/api-server/dist/index.mjs:93433:9
+2026-06-30T10:32:50.021185584Z     at ModuleJob.run (node:internal/modules/esm/module_job:430:25)
+2026-06-30T10:32:50.021187624Z     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:661:26)
+2026-06-30T10:32:50.021190275Z     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+2026-06-30T10:32:50.021193095Z 
+2026-06-30T10:32:50.021196575Z Node.js v24.14.1

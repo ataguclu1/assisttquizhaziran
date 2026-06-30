@@ -7,6 +7,11 @@ import { sql } from "drizzle-orm";
 const router = Router();
 
 router.post("/generate-quiz", requireAuth, async (req, res) => {
+  if (!openai) {
+    res.status(503).json({ error: "AI özelliği bu sunucuda yapılandırılmamış. OPENAI_API_KEY env değişkenini ayarlayın." });
+    return;
+  }
+
   const { topic, count = 10 } = req.body as { topic: string; count?: number };
 
   if (!topic || !topic.trim()) {
@@ -133,6 +138,11 @@ Soru hatası istatistikleri: ${JSON.stringify((questionStats as { rows: unknown[
 Yöneticilere quiz oluşturma ve analitik konularda yardım ediyorsun.
 Türkçe yanıt veriyorsun, kısa ve net oluyorsun.
 ${dbContext}`;
+
+  if (!openai) {
+    res.status(503).json({ error: "AI özelliği bu sunucuda yapılandırılmamış. OPENAI_API_KEY env değişkenini ayarlayın." });
+    return;
+  }
 
   try {
     const response = await openai.chat.completions.create({
