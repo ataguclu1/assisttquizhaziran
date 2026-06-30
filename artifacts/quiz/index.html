@@ -472,10 +472,38 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
 <script>
 // ══════════════════════ SOCKET.IO ══════════════════════
 const socket = io({ path: '/api/socket.io', reconnectionAttempts: 10, reconnectionDelay: 1000 });
-socket.on('connect', () => console.log('Socket bağlandı:', socket.id));
+socket.on('connect', () => {
+  console.log('Socket bağlandı:', socket.id);
+  // If we were hosting, try to silently rejoin the session
+  if (isHost && gamePin) {
+    socket.emit('rejoin-session', { pin: gamePin });
+  }
+});
 socket.on('connect_error', err => console.error('Bağlantı hatası:', err.message));
+
+// Host dropped → grace period while host reconnects
+socket.on('host-reconnecting', ({ timeoutSec }) => {
+  toast(`⚠️ Yönetici bağlantısı koptu, yeniden bağlanıyor (${timeoutSec}s)...`);
+});
+socket.on('host-reconnected', () => {
+  toast('✅ Yönetici yeniden bağlandı, oyun devam ediyor!');
+});
+// Grace period expired — no host → kick players
 socket.on('host-disconnected', () => { toast('⚠️ Oturum yöneticisi ayrıldı.'); show('landing'); });
 socket.on('game-stopped', () => { stopBgMusic(); toast('⏹ Oturum yönetici tarafından durduruldu.'); show('landing'); });
+
+// Host rejoined their own session after reconnect
+socket.on('session-rejoined', (data) => {
+  toast('✅ Oyun oturumunuza geri döndünüz.');
+  // Restore host state if we left the host screen
+  if (data.pin === gamePin) {
+    document.getElementById('player-count').textContent = String(data.playerCount || 0);
+  }
+});
+socket.on('rejoin-failed', () => {
+  toast('⚠️ Oturum bulunamadı, yeniden başlatın.');
+  isHost = false; gamePin = null;
+});
 
 // ══════════════════════ AUDIO ENGINE ══════════════════════
 const AC = new (window.AudioContext || window.webkitAudioContext)();
@@ -506,80 +534,105 @@ function sfxReveal()   { [400,500,600,700].forEach((f,i)=>playNote(f,'sine',.1,.
 function sfxFanfare()  { [523,659,784,1047].forEach((f,i)=>playNote(f,'sine',.22,.3,sfxGain,i*.13)); }
 function sfxCountdown(){ playNote(880,'sine',.05,.2,sfxGain); }
 
-// ── MUSIC ENGINE (Kahoot-style lookahead scheduler, PAT-based) ────────
-const _BPM = { lobby:132, question:160 };
-let _bpm = 132, _step = 0, _nextT = 0, _schedTimer = null;
-const _LOOK = 0.12, _SCHED = 45;
+// ── MUSIC ENGINE (Game-show style, melodic lookahead scheduler) ──────
+// Notes: C major / A minor, 32-step patterns (2 bars of 16th notes)
+// Lobby 112 BPM, Question 126 BPM
+const _BPM = { lobby: 112, question: 126 };
+let _bpm = 112, _step = 0, _nextT = 0, _schedTimer = null;
+const _LOOK = 0.15, _SCHED = 50;
 
+// ── Lobby theme: C major, I-V-vi-IV (bright, uplifting game show) ──
 const PAT_LOBBY = {
-  mel:  [659,0,784,659,587,659,784,880, 784,659,587,0,659,784,659,587,
-         523,587,659,587,523,0,659,784, 880,784,659,523,587,659,784,659],
-  bass: [131,0,0,131,0,0,131,0,110,0,0,110,0,0,110,0,
-         175,0,0,175,0,0,175,0,196,0,0,196,0,0,196,0],
+  // Melody: C major pentatonic (C D E G A) – singable, melodic phrases
+  mel:  [523,0,659,0,784,0,880,784, 659,0,784,0,659,587,523,0,
+         349,0,523,0,440,0,523,440, 392,0,440,0,392,330,294,523],
+  // Bass: I – V – vi – IV walking
+  bass: [131,0,0,131,196,0,0,196, 220,0,0,220,175,0,0,175,
+         131,0,0,131,196,0,0,196, 220,0,0,220,175,0,0,175],
+  // Kick: four-on-the-floor
   kick: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0, 1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+  // Snare: beats 2 and 4
   snr:  [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0, 0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
-  hat:  [1,0,1,0,1,0,1,0,1,1,1,0,1,0,1,0, 1,0,1,0,1,0,1,0,1,1,1,0,1,0,1,0],
-  chd:  [[261,330,392],[220,277,330],[175,220,261],[196,247,294]],
+  // Hi-hat: every 8th note
+  hat:  [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0, 1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+  // Chord stabs: I  V  vi  IV
+  chd:  [[261,330,392],[196,247,294],[220,261,330],[175,220,261]],
   cp:   [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0, 1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-  steps:32
+  steps: 32
 };
+
+// ── Question theme: A minor, Andalusian cadence (Am-G-F-E) – tense ──
 const PAT_QUESTION = {
-  mel:  [880,0,880,0,784,659,0,784, 784,880,784,0,659,0,523,659,
-         880,0,0,880,784,0,659,784, 523,659,784,659,523,0,440,523],
-  bass: [220,0,220,0,220,0,220,0,196,0,196,0,196,0,196,0,
-         175,0,175,0,175,0,175,0,196,0,196,0,220,0,220,0],
+  // Melody: A minor pentatonic (A C D E G) – tense, expectant
+  mel:  [659,0,880,0,659,0,784,880, 659,0,587,0,659,0,523,0,
+         440,0,523,659,587,0,659,0, 784,0,659,587,523,0,440,0],
+  // Bass: Am – G – F – E (classic Andalusian, very tense)
+  bass: [220,0,0,220,196,0,0,196, 175,0,0,175,165,0,0,165,
+         220,0,0,220,196,0,0,196, 175,0,0,175,165,0,0,165],
+  // Kick: four-on-the-floor + extra on 3-and
   kick: [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0, 1,0,0,0,1,0,0,0,1,0,1,0,1,0,0,0],
+  // Snare: 2 and 4
   snr:  [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0, 0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+  // Hi-hat: every 16th (driving urgency)
   hat:  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-  chd:  [[220,262,330],[196,233,294],[175,208,262],[196,233,294]],
+  // Chord stabs: Am G F E
+  chd:  [[220,261,330],[196,247,294],[175,220,261],[165,208,247]],
   cp:   [1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0, 1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-  steps:32
+  steps: 32
 };
 
 function _mk(t) {
   const o=AC.createOscillator(),g=AC.createGain();
   o.connect(g);g.connect(musicGain);o.type='sine';
-  o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(35,t+0.15);
-  g.gain.setValueAtTime(0.6,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.22);
-  o.start(t);o.stop(t+0.25);
+  o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(35,t+0.18);
+  g.gain.setValueAtTime(0.55,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.25);
+  o.start(t);o.stop(t+0.28);
 }
 function _sn(t) {
   const g=AC.createGain();g.connect(musicGain);
-  g.gain.setValueAtTime(0.22,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.14);
-  const buf=AC.createBuffer(1,Math.floor(AC.sampleRate*0.14),AC.sampleRate),d=buf.getChannelData(0);
-  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,0.7);
+  g.gain.setValueAtTime(0.18,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.15);
+  const buf=AC.createBuffer(1,Math.floor(AC.sampleRate*0.15),AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,0.6);
   const s=AC.createBufferSource();s.buffer=buf;s.connect(g);s.start(t);
   const o=AC.createOscillator(),og=AC.createGain();
-  o.connect(og);og.connect(musicGain);o.type='triangle';o.frequency.value=200;
-  og.gain.setValueAtTime(0.06,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.08);
-  o.start(t);o.stop(t+0.09);
+  o.connect(og);og.connect(musicGain);o.type='triangle';o.frequency.value=210;
+  og.gain.setValueAtTime(0.05,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.09);
+  o.start(t);o.stop(t+0.1);
 }
-function _ht(t) {
+function _ht(t,open) {
+  const dur=open?0.09:0.018;
   const g=AC.createGain();g.connect(musicGain);
-  g.gain.setValueAtTime(0.02,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.022);
-  const buf=AC.createBuffer(1,Math.floor(AC.sampleRate*0.022),AC.sampleRate),d=buf.getChannelData(0);
+  g.gain.setValueAtTime(open?0.018:0.014,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  const buf=AC.createBuffer(1,Math.floor(AC.sampleRate*dur),AC.sampleRate),d=buf.getChannelData(0);
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   const s=AC.createBufferSource();s.buffer=buf;s.connect(g);s.start(t);
 }
 function _nt(freq,type,dur,vol,t,fc) {
   if(!freq||vol<=0)return;
   const o=AC.createOscillator(),g=AC.createGain();
-  if(fc){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=fc;f.Q.value=1.2;o.connect(f);f.connect(g);}
+  if(fc){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=fc;f.Q.value=0.9;o.connect(f);f.connect(g);}
   else o.connect(g);
   g.connect(musicGain);o.type=type;o.frequency.value=freq;
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.012);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.018);
+  g.gain.setValueAtTime(vol*0.75,t+dur*0.6);
   g.gain.exponentialRampToValueAtTime(0.001,t+dur);o.start(t);o.stop(t+dur+0.01);
 }
-function _ch(freqs,dur,vol,t){freqs.forEach(f=>_nt(f,'triangle',dur,vol,t,null));}
-
+function _ch(freqs,dur,vol,t) {
+  freqs.forEach(f=>{
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.connect(g);g.connect(musicGain);o.type='triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.start(t);o.stop(t+dur+0.01);
+  });
+}
 function _schedStep(step,t,pat,s16) {
   const i=step%pat.steps;
   if(pat.kick[i]) _mk(t);
   if(pat.snr[i])  _sn(t);
-  if(pat.hat[i])  _ht(t);
-  if(pat.mel[i])  _nt(pat.mel[i],'square',s16*0.72,0.04,t,2200);
-  if(pat.bass[i]) _nt(pat.bass[i],'sawtooth',s16*1.85,0.16,t,380);
-  if(pat.cp[i]) { const ci=Math.floor(i/8)%pat.chd.length; _ch(pat.chd[ci],s16*3.8,0.024,t); }
+  if(pat.hat[i])  _ht(t, (i%8===6));
+  if(pat.mel[i])  _nt(pat.mel[i],'square',s16*0.8,0.038,t,1800);
+  if(pat.bass[i]) _nt(pat.bass[i],'sawtooth',s16*1.7,0.14,t,400);
+  if(pat.cp[i]) { const ci=Math.floor(i/8)%pat.chd.length; _ch(pat.chd[ci],s16*3.5,0.022,t); }
 }
 function _loop() {
   if(!musicOn)return;
@@ -590,7 +643,7 @@ function _loop() {
 }
 function startBgMusic(style='lobby') {
   stopBgMusic();if(!musicOn)return;
-  currentMusicStyle=style;_bpm=_BPM[style]||132;_step=0;_nextT=AC.currentTime+0.08;_loop();
+  currentMusicStyle=style;_bpm=_BPM[style]||112;_step=0;_nextT=AC.currentTime+0.06;_loop();
 }
 function stopBgMusic() { if(_schedTimer){clearTimeout(_schedTimer);_schedTimer=null;} }
 function setBgMusic(s) { startBgMusic(s); }
@@ -1391,12 +1444,13 @@ async function handleExcelUpload(event) {
 }
 
 // ══════════════════════ RADYO PLAYER ══════════════════════
+// SomaFM streams — CORS açık, tarayıcıdan doğrudan çalışır
 const RADIO_STATIONS = [
-  { name:'TRT Radyo 1',     url:'https://radio.bbc.co.uk/radio1/mp3.m3u' },
-  { name:'TRT Radyo 3',     url:'https://radyo3.trt.com.tr/master.m3u8' },
-  { name:'TRT Nağme',       url:'https://nagme.trt.com.tr/master.m3u8' },
-  { name:'Radyo D',         url:'https://playerservices.streamtheworld.com/api/livestream-redirect/RADYO_D.mp3' },
-  { name:'Virgin Radio TR', url:'https://playerservices.streamtheworld.com/api/livestream-redirect/VIRGIN_RADIO_TR.mp3' },
+  { name:'🎵 Groove Salad (Ambient)',    url:'https://ice1.somafm.com/groovesalad-128-mp3' },
+  { name:'🕵 Secret Agent (Spy Jazz)',    url:'https://ice1.somafm.com/secretagent-128-mp3' },
+  { name:'🎸 Underground 80s',           url:'https://ice1.somafm.com/u80s-128-mp3' },
+  { name:'🌟 Seventies Radio',           url:'https://ice1.somafm.com/seventies-128-mp3' },
+  { name:'🎹 DEF CON Radio (Electronic)',url:'https://ice1.somafm.com/defcon-128-mp3' },
 ];
 let radioHls = null, radioPlaying = false, radioCurrent = -1;
 
@@ -1494,9 +1548,9 @@ async function aiGenerateQuiz() {
       const d = document.createElement('div');
       d.style.cssText = 'background:rgba(255,255,255,.06);border-radius:8px;padding:.7rem;font-size:.82rem';
       const correct = q.answers.find(a => a.correct);
-      d.innerHTML = `<div style="font-weight:700;margin-bottom:.3rem">${qi+1}. ${q.question}</div>` +
+      d.innerHTML = `<div style="font-weight:700;margin-bottom:.3rem">${qi+1}. ${q.text}</div>` +
         q.answers.map(a => `<div style="color:${a.correct?'#4ade80':'rgba(255,255,255,.55)'}">${a.correct?'✓':'·'} ${a.text}</div>`).join('') +
-        `<div style="color:rgba(255,255,255,.4);margin-top:.3rem;font-size:.75rem">Süre: ${q.timeLimit}s</div>`;
+        `<div style="color:rgba(255,255,255,.4);margin-top:.3rem;font-size:.75rem">Süre: ${q.time}s</div>`;
       res.appendChild(d);
     });
     const addBtn = document.createElement('button');
@@ -1504,10 +1558,10 @@ async function aiGenerateQuiz() {
     addBtn.textContent = `✅ ${data.questions.length} Soruyu Ekle`;
     addBtn.onclick = () => {
       data.questions.forEach(q => questions.push({
-        question: q.question,
+        question: q.text,
         answers: q.answers.map(a=>a.text),
         correct: q.answers.findIndex(a=>a.correct),
-        timeLimit: q.timeLimit
+        timeLimit: q.time
       }));
       renderQL();
       closeAiModal();

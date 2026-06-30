@@ -26,11 +26,16 @@ interface GameSession {
 }
 
 const sessions = new Map<string, GameSession>();
+const hostReconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+const HOST_GRACE_MS = 18_000; // 18 seconds for host to reconnect
 
 export function setupSocketIO(httpServer: HttpServer) {
   const io = new SocketIOServer(httpServer, {
     path: "/api/socket.io",
     cors: { origin: "*", methods: ["GET", "POST"] },
+    pingTimeout: 60_000,
+    pingInterval: 25_000,
   });
 
   io.on("connection", (socket) => {
@@ -232,6 +237,38 @@ export function setupSocketIO(httpServer: HttpServer) {
       logger.info({ pin: data.pin }, "Game cancelled by host");
     });
 
+    // ── HOST: Rejoin after reconnect ─────────────────────────────────────
+    socket.on("rejoin-session", (data: { pin: string }) => {
+      const session = sessions.get(data.pin);
+      if (!session) {
+        socket.emit("rejoin-failed", {});
+        return;
+      }
+
+      // Cancel pending destruction timer
+      const timer = hostReconnectTimers.get(data.pin);
+      if (timer) { clearTimeout(timer); hostReconnectTimers.delete(data.pin); }
+
+      // Update host's socket reference
+      session.hostSocketId = socket.id;
+      socket.join(`game-${data.pin}`);
+      socket.data.pin = data.pin;
+      socket.data.isHost = true;
+
+      // Tell players the host is back
+      io.to(`game-${data.pin}`).emit("host-reconnected", {});
+
+      // Send current state back to host
+      socket.emit("session-rejoined", {
+        pin: data.pin,
+        qIdx: session.qIdx,
+        phase: session.phase,
+        playerCount: session.players.size,
+        players: getPlayersArray(session),
+      });
+      logger.info({ pin: data.pin }, "Host rejoined session");
+    });
+
     // ── Disconnect ────────────────────────────────────────────────────────
     socket.on("disconnect", () => {
       const pin = socket.data.pin as string | undefined;
@@ -242,8 +279,21 @@ export function setupSocketIO(httpServer: HttpServer) {
         const session = sessions.get(pin);
         if (session) {
           if (isHost) {
-            io.to(`game-${pin}`).emit("host-disconnected");
-            sessions.delete(pin);
+            // Grace period: notify players but wait before destroying
+            io.to(`game-${pin}`).emit("host-reconnecting", { timeoutSec: Math.round(HOST_GRACE_MS / 1000) });
+            logger.info({ pin }, "Host disconnected — starting grace timer");
+
+            const timer = setTimeout(() => {
+              const s = sessions.get(pin);
+              // Only destroy if no new host has taken over
+              if (s && s.hostSocketId === socket.id) {
+                io.to(`game-${pin}`).emit("host-disconnected");
+                sessions.delete(pin);
+                logger.info({ pin }, "Grace period expired — session destroyed");
+              }
+              hostReconnectTimers.delete(pin);
+            }, HOST_GRACE_MS);
+            hostReconnectTimers.set(pin, timer);
           } else if (name) {
             session.players.delete(name);
             io.to(session.hostSocketId).emit("player-left", {

@@ -40,7 +40,7 @@ Kurallar:
 
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       max_completion_tokens: 4096,
       messages: [
         { role: "system", content: systemPrompt },
@@ -136,7 +136,7 @@ ${dbContext}`;
 
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       max_completion_tokens: 1024,
       messages: [
         { role: "system", content: systemPrompt },
@@ -144,8 +144,8 @@ ${dbContext}`;
       ],
     });
 
-    const content = response.choices[0]?.message?.content ?? "Yanıt alınamadı.";
-    res.json({ content });
+    const reply = response.choices[0]?.message?.content ?? "Yanıt alınamadı.";
+    res.json({ reply });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "Bilinmeyen hata";
     res.status(500).json({ error: "AI hatası: " + msg });
