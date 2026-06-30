@@ -122,7 +122,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
 .all-banner{background:rgba(39,174,96,.15);border:1.5px solid rgba(39,174,96,.4);border-radius:12px;padding:.8rem 1.2rem;font-weight:700;font-size:.95rem;color:#2ecc71;text-align:center;margin:0 1rem}
 
 /* ── PLAYER QUESTION ── */
-#screen-qplayer{flex-direction:column;background:var(--tt-bg)}
+#screen-qplayer{flex-direction:column;background:var(--tt-bg);position:relative}
 .pqhdr{background:#001e3d;padding:1rem 1.2rem;display:flex;align-items:center;gap:1rem;border-bottom:1px solid var(--border)}
 .pqtxt{background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:16px;padding:2rem;font-size:1.3rem;font-weight:800;text-align:center;flex:1;display:flex;align-items:center;justify-content:center;margin:.8rem}
 .paans{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;padding:0 .8rem .8rem}
@@ -448,6 +448,10 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
     <div class="paans" id="paans"></div>
     <div class="pfeedback" id="pfeedback"></div>
   </div>
+  <!-- Küçük PIN göstergesi: düşen oyuncu tekrar girebilsin -->
+  <div id="player-pin-badge" style="position:absolute;bottom:10px;right:12px;background:rgba(0,0,0,.35);border-radius:8px;padding:3px 10px;font-size:.7rem;color:rgba(255,255,255,.55);letter-spacing:.05em;pointer-events:none">
+    PIN: <span id="player-pin-badge-val">-</span>
+  </div>
 </div>
 
 <!-- ═══ LEADERBOARD ═══ -->
@@ -642,10 +646,10 @@ function _loop() {
   _schedTimer=setTimeout(_loop,_SCHED);
 }
 function startBgMusic(style='lobby') {
-  stopBgMusic();if(!musicOn)return;
+  stopBgMusic(); _radioDuck(true); if(!musicOn)return;
   currentMusicStyle=style;_bpm=_BPM[style]||112;_step=0;_nextT=AC.currentTime+0.06;_loop();
 }
-function stopBgMusic() { if(_schedTimer){clearTimeout(_schedTimer);_schedTimer=null;} }
+function stopBgMusic() { if(_schedTimer){clearTimeout(_schedTimer);_schedTimer=null;} _radioDuck(false); }
 function setBgMusic(s) { startBgMusic(s); }
 function toggleMusic() {
   musicOn = !musicOn;
@@ -1264,6 +1268,8 @@ function showPlayerQuestion(qi, q) {
   let tl = t;
 
   setBgMusic('question'); show('qplayer');
+  const pinBadge = document.getElementById('player-pin-badge-val');
+  if (pinBadge) pinBadge.textContent = myPin;
   document.getElementById('pqnum').textContent = qi + 1;
   document.getElementById('pqtxt').textContent = q.text;
   document.getElementById('pqbar').style.width = '100%';
@@ -1285,6 +1291,17 @@ function showPlayerQuestion(qi, q) {
     const b = document.getElementById('pqbar');
     if (b) b.style.width = Math.max(0, tl/t*100) + '%';
     if (tl<=5 && tl>0) sfxCountdown();
+    if (tl <= 0) {
+      clearInterval(timerInt);
+      // Disable all answer buttons — no more answers accepted
+      for (let i = 0; i < 4; i++) {
+        const pb = document.getElementById('pb-' + i);
+        if (pb) { pb.disabled = true; pb.style.opacity = '0.4'; }
+      }
+      if (myLastChoice === -1) {
+        document.getElementById('pfeedback').innerHTML = '<div style="color:#e74c3c;font-weight:700">⏰ Süre doldu!</div>';
+      }
+    }
   }, 1000);
 }
 
@@ -1306,6 +1323,22 @@ function submitAns(ai, qi) {
 }
 
 socket.on('answer-recorded', () => {});
+
+// Oyun devam ederken düşen oyuncunun yeniden bağlanması
+socket.on('rejoin-player-success', data => {
+  myPin = data.pin; myScore = data.score || 0;
+  toast('✅ Oyuna yeniden katıldınız!');
+  if (data.phase === 'question' && curQuestion) {
+    showPlayerQuestion(data.qIdx, curQuestion);
+  } else if (data.phase === 'reveal' && curQuestion) {
+    show('qplayer');
+    document.getElementById('pfeedback').innerHTML = '<div style="color:var(--tt-cyan);font-size:.95rem">Bir sonraki soru bekleniyor...</div>';
+  } else if (data.phase === 'leaderboard') {
+    show('lb');
+  } else {
+    show('waiting');
+  }
+});
 
 function showPlayerReveal(qi, correctIndexes, playerScores) {
   clearInts(); stopBgMusic();
@@ -1444,15 +1477,21 @@ async function handleExcelUpload(event) {
 }
 
 // ══════════════════════ RADYO PLAYER ══════════════════════
-// SomaFM streams — CORS açık, tarayıcıdan doğrudan çalışır
+// Türk radyo istasyonları — sunucu proxy üzerinden (CORS sorunu yok)
+function _radioProxy(url) { return '/api/radio/stream?url=' + encodeURIComponent(url); }
 const RADIO_STATIONS = [
-  { name:'🎵 Groove Salad (Ambient)',    url:'https://ice1.somafm.com/groovesalad-128-mp3' },
-  { name:'🕵 Secret Agent (Spy Jazz)',    url:'https://ice1.somafm.com/secretagent-128-mp3' },
-  { name:'🎸 Underground 80s',           url:'https://ice1.somafm.com/u80s-128-mp3' },
-  { name:'🌟 Seventies Radio',           url:'https://ice1.somafm.com/seventies-128-mp3' },
-  { name:'🎹 DEF CON Radio (Electronic)',url:'https://ice1.somafm.com/defcon-128-mp3' },
+  { name:'🎵 TRT FM',        url: _radioProxy('https://trtfm.live.trt.com.tr/master_trtfm.m3u8') },
+  { name:'🎶 TRT Radyo 1',   url: _radioProxy('https://radyo1.live.trt.com.tr/master_radyo1.m3u8') },
+  { name:'🎸 TRT Nağme',     url: _radioProxy('https://trtnagme.live.trt.com.tr/master_trtnagme.m3u8') },
+  { name:'📻 Radyo D',       url: _radioProxy('https://radyod.radyod.com/stream.mp3') },
+  { name:'⚡ Power FM',      url: _radioProxy('https://listen.powerapp.com.tr/power/mp3-128/icecast.audio') },
+  { name:'🔥 Best FM',       url: _radioProxy('https://bestfm.radyo.com.tr/mp3-128/icecast.audio') },
+  { name:'🌍 Joy FM',        url: _radioProxy('https://listen.joytv.com.tr/joyfm/mp3-128/icecast.audio') },
+  { name:'🎹 Slow Türk',     url: _radioProxy('https://listen.joytv.com.tr/slowturk/mp3-128/icecast.audio') },
 ];
 let radioHls = null, radioPlaying = false, radioCurrent = -1;
+const RADIO_NORMAL_VOL = 0.75;   // normal ses seviyesi
+const RADIO_DUCK_VOL   = 0.20;   // oyun müziği çalarken kısılmış ses
 
 function _buildRadioList() {
   const list = document.getElementById('radio-list');
@@ -1489,15 +1528,25 @@ function radioSelect(i) {
 function _radioLoad(url) {
   const audio = document.getElementById('radio-audio');
   if (radioHls) { radioHls.destroy(); radioHls = null; }
-  if (Hls.isSupported() && (url.includes('.m3u8') || url.includes('.m3u'))) {
+  audio.volume = RADIO_NORMAL_VOL;
+  // Proxy URL'leri her zaman düz MP3 akışıdır (m3u8 HLS sunucu proxy'den geçemez)
+  // Ancak m3u8 içeren orijinal URL için HLS.js'yi proxy URL üzerinde de dene
+  if (Hls.isSupported() && (url.includes('.m3u8') || url.includes('m3u8'))) {
     radioHls = new Hls();
     radioHls.loadSource(url);
     radioHls.attachMedia(audio);
     radioHls.on(Hls.Events.MANIFEST_PARSED, () => { audio.play(); radioPlaying = true; _updateRadioBtn(); });
-    radioHls.on(Hls.Events.ERROR, (e,d) => { if(d.fatal) toast('📻 Akış yüklenemedi'); });
+    radioHls.on(Hls.Events.ERROR, (e,d) => {
+      if (d.fatal) {
+        radioHls.destroy(); radioHls = null;
+        // HLS başarısız: doğrudan src dene
+        audio.src = url; audio.play().catch(()=>{});
+        radioPlaying = true; _updateRadioBtn();
+      }
+    });
   } else {
     audio.src = url;
-    audio.play().catch(() => toast('📻 Tarayıcı bu akışı desteklemiyor olabilir.'));
+    audio.play().catch(() => toast('📻 Bu kanal açılamadı, başka kanal deneyin.'));
     radioPlaying = true; _updateRadioBtn();
   }
 }
@@ -1507,6 +1556,19 @@ function toggleRadio() {
   if (radioPlaying) { audio.pause(); radioPlaying = false; }
   else { audio.play().catch(()=>{}); radioPlaying = true; }
   _updateRadioBtn();
+}
+// Radyo sesini kıs/aç — oyun müziğiyle senkronize
+function _radioDuck(duck) {
+  const audio = document.getElementById('radio-audio');
+  if (!audio) return;
+  const target = duck ? RADIO_DUCK_VOL : RADIO_NORMAL_VOL;
+  // Yumuşak geçiş
+  const step = (target - audio.volume) / 10;
+  let count = 0;
+  const iv = setInterval(() => {
+    audio.volume = Math.max(0, Math.min(1, audio.volume + step));
+    if (++count >= 10) { audio.volume = target; clearInterval(iv); }
+  }, 30);
 }
 function _updateRadioBtn() {
   const btn = document.getElementById('radio-playbtn');
@@ -1558,10 +1620,10 @@ async function aiGenerateQuiz() {
     addBtn.textContent = `✅ ${data.questions.length} Soruyu Ekle`;
     addBtn.onclick = () => {
       data.questions.forEach(q => questions.push({
-        question: q.text,
-        answers: q.answers.map(a=>a.text),
-        correct: q.answers.findIndex(a=>a.correct),
-        timeLimit: q.time
+        text: q.text,
+        time: q.time || 20,
+        pts: q.pts || 'standard',
+        answers: q.answers  // already [{text, correct}] from AI
       }));
       renderQL();
       closeAiModal();

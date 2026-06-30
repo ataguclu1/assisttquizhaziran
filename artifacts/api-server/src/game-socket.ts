@@ -72,8 +72,27 @@ export function setupSocketIO(httpServer: HttpServer) {
         socket.emit("join-error", { message: "Geçersiz PIN. Böyle bir oturum bulunamadı." });
         return;
       }
+
+      // Allow rejoining an in-progress game by matching name
       if (session.phase !== "lobby") {
-        socket.emit("join-error", { message: "Oturum çoktan başladı." });
+        const existing = session.players.get(name);
+        if (existing) {
+          // Player is reconnecting — restore their socket
+          existing.socketId = socket.id;
+          socket.join(`game-${pin}`);
+          socket.data.pin = pin;
+          socket.data.name = name;
+          socket.emit("rejoin-player-success", {
+            pin,
+            name,
+            score: existing.score,
+            qIdx: session.qIdx,
+            phase: session.phase,
+          });
+          logger.info({ pin, name }, "Player rejoined in-progress session");
+          return;
+        }
+        socket.emit("join-error", { message: "Oturum çoktan başladı. Katılmak için oyun başlamadan girilmesi gerekir." });
         return;
       }
       if (session.players.has(name)) {
@@ -146,6 +165,9 @@ export function setupSocketIO(httpServer: HttpServer) {
       const session = sessions.get(pin);
       if (!session) return;
 
+      // Only accept answers during active question phase
+      if (session.phase !== "question") return;
+
       const player = session.players.get(name);
       if (!player || player.answers[qIdx] !== undefined) return;
 
@@ -170,6 +192,9 @@ export function setupSocketIO(httpServer: HttpServer) {
     socket.on("reveal-answer", (data: { pin: string; qIdx: number }) => {
       const session = sessions.get(data.pin);
       if (!session || session.hostSocketId !== socket.id) return;
+
+      // Guard: ignore duplicate reveal requests
+      if (session.phase === "reveal" || session.phase === "leaderboard") return;
 
       session.phase = "reveal";
       const q = session.questions[data.qIdx] as Record<string, unknown>;
