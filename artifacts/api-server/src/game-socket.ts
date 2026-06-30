@@ -320,10 +320,20 @@ export function setupSocketIO(httpServer: HttpServer) {
             }, HOST_GRACE_MS);
             hostReconnectTimers.set(pin, timer);
           } else if (name) {
-            session.players.delete(name);
-            io.to(session.hostSocketId).emit("player-left", {
-              name, playerCount: session.players.size, players: getPlayersArray(session),
-            });
+            if (session.phase === "lobby") {
+              // Lobby'de oyuncu çıktıysa listeden sil
+              session.players.delete(name);
+              io.to(session.hostSocketId).emit("player-left", {
+                name, playerCount: session.players.size, players: getPlayersArray(session),
+              });
+            } else {
+              // Oyun devam ederken: oyuncuyu MAP'te tut (yeniden bağlanabilsin)
+              // Sadece host'a bildir
+              logger.info({ pin, name }, "Player disconnected mid-game — kept in session for rejoin");
+              io.to(session.hostSocketId).emit("player-left", {
+                name, playerCount: session.players.size, players: getPlayersArray(session),
+              });
+            }
           }
         }
       }

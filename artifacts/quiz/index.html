@@ -101,7 +101,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
 @keyframes wavePulse{0%,100%{box-shadow:0 0 0 0 rgba(0,181,226,.4)}50%{box-shadow:0 0 0 20px rgba(0,181,226,0)}}
 
 /* ── HOST QUESTION ── */
-#screen-qhost{flex-direction:column;background:var(--tt-bg)}
+#screen-qhost{flex-direction:column;background:var(--tt-bg);position:relative}
 .qhdr{background:#001e3d;padding:1.2rem 1.5rem;display:flex;align-items:center;gap:1.2rem;border-bottom:1px solid var(--border);box-shadow:0 4px 15px rgba(0,0,0,.2)}
 .qprog{flex:1;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden}
 .qbar{height:100%;background:linear-gradient(90deg,var(--tt-cyan),#00e5ff);border-radius:4px;transition:width .1s linear;box-shadow:0 0 8px rgba(0,181,226,.5)}
@@ -270,13 +270,18 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
 </div>
 
 <!-- ═══ RADYO PANELİ ═══ -->
-<div id="radio-panel" style="display:none;position:fixed;bottom:5rem;right:1rem;z-index:8000;background:#0d2040;border:1px solid var(--border);border-radius:12px;padding:1rem;min-width:250px;box-shadow:0 8px 32px rgba(0,0,0,.5)">
+<div id="radio-panel" style="display:none;position:fixed;bottom:5rem;right:1rem;z-index:8000;background:#0d2040;border:1px solid var(--border);border-radius:12px;padding:1rem;min-width:270px;box-shadow:0 8px 32px rgba(0,0,0,.5)">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.8rem">
     <span style="font-weight:700;color:var(--tt-cyan);font-size:.9rem">📻 Canlı Radyo</span>
     <button onclick="closeRadio()" style="background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:1rem">✕</button>
   </div>
   <audio id="radio-audio" crossorigin="anonymous"></audio>
   <div style="display:flex;flex-direction:column;gap:.4rem" id="radio-list"></div>
+  <!-- Özel stream URL girişi -->
+  <div style="margin-top:.6rem;display:flex;gap:.4rem">
+    <input id="radio-custom-url" placeholder="Kendi stream URL'nizi yapıştırın..." style="flex:1;background:rgba(255,255,255,.07);border:1px solid var(--border);color:#fff;border-radius:7px;padding:.35rem .6rem;font-size:.75rem;font-family:inherit;min-width:0" />
+    <button onclick="radioCustom()" style="background:rgba(0,181,226,.3);border:1px solid var(--tt-cyan);color:var(--tt-cyan);border-radius:7px;padding:.35rem .6rem;cursor:pointer;font-size:.75rem;white-space:nowrap">▶ Oynat</button>
+  </div>
   <div style="margin-top:.8rem;display:flex;align-items:center;gap:.6rem;padding-top:.6rem;border-top:1px solid var(--border)">
     <button id="radio-playbtn" onclick="toggleRadio()" style="background:var(--tt-cyan);border:none;color:#fff;border-radius:50%;width:34px;height:34px;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center">▶</button>
     <span id="radio-now" style="font-size:.78rem;color:rgba(255,255,255,.6);flex:1">Kanal seçin</span>
@@ -432,6 +437,10 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
     <button class="btn btn-primary" id="reveal-btn" onclick="revealAnswer()" style="padding:.9rem 2.5rem">Yanıtı Göster</button>
     <button class="btn btn-success" id="next-btn" onclick="goNextOrLB()" style="display:none;padding:.9rem 2.5rem">Devam Et →</button>
   </div>
+  <!-- PIN rozeti — projektörden izleyen düşen katılımcı buradan PIN'i görebilir -->
+  <div style="position:absolute;bottom:8px;left:12px;background:rgba(0,0,0,.4);border-radius:8px;padding:3px 12px;font-size:.72rem;color:rgba(255,255,255,.5);letter-spacing:.08em;pointer-events:none">
+    📍 PIN: <span id="host-pin-badge">-</span>
+  </div>
 </div>
 
 <!-- ═══ PLAYER QUESTION ═══ -->
@@ -447,10 +456,6 @@ body{font-family:'Montserrat',sans-serif;background:var(--tt-bg);color:#fff;min-
     <div class="pqtxt" id="pqtxt">Soru</div>
     <div class="paans" id="paans"></div>
     <div class="pfeedback" id="pfeedback"></div>
-  </div>
-  <!-- Küçük PIN göstergesi: düşen oyuncu tekrar girebilsin -->
-  <div id="player-pin-badge" style="position:absolute;bottom:10px;right:12px;background:rgba(0,0,0,.35);border-radius:8px;padding:3px 10px;font-size:.7rem;color:rgba(255,255,255,.55);letter-spacing:.05em;pointer-events:none">
-    PIN: <span id="player-pin-badge-val">-</span>
   </div>
 </div>
 
@@ -646,10 +651,10 @@ function _loop() {
   _schedTimer=setTimeout(_loop,_SCHED);
 }
 function startBgMusic(style='lobby') {
-  stopBgMusic(); _radioDuck(true); if(!musicOn)return;
+  stopBgMusic(); if(!musicOn)return;
   currentMusicStyle=style;_bpm=_BPM[style]||112;_step=0;_nextT=AC.currentTime+0.06;_loop();
 }
-function stopBgMusic() { if(_schedTimer){clearTimeout(_schedTimer);_schedTimer=null;} _radioDuck(false); }
+function stopBgMusic() { if(_schedTimer){clearTimeout(_schedTimer);_schedTimer=null;} }
 function setBgMusic(s) { startBgMusic(s); }
 function toggleMusic() {
   musicOn = !musicOn;
@@ -1108,7 +1113,9 @@ function showHostQuestion(qi) {
   const q = questions[qi];
   timerLeft = q.time || 20;
 
-  show('qhost'); setBgMusic('question');
+  show('qhost'); setBgMusic('question'); _radioDuck(true);
+  const hpb = document.getElementById('host-pin-badge');
+  if (hpb) hpb.textContent = gamePin;
   document.getElementById('qnum').textContent = qi + 1;
   document.getElementById('qtotal').textContent = totalQuestions || questions.length;
   document.getElementById('qtxt').textContent = q.text;
@@ -1189,7 +1196,7 @@ function continueGame() { socket.emit('next-question', { pin: gamePin }); }
 function endGameNow()   { socket.emit('end-game', { pin: gamePin }); }
 
 socket.on('leaderboard-shown', data => {
-  stopBgMusic(); renderLB(data.leaderboard, isHost, data.isLast);
+  stopBgMusic(); _radioDuck(false); renderLB(data.leaderboard, isHost, data.isLast);
 });
 function renderLB(lb, hostView, isLast) {
   show('lb');
@@ -1267,9 +1274,7 @@ function showPlayerQuestion(qi, q) {
   const t = q.time || 20;
   let tl = t;
 
-  setBgMusic('question'); show('qplayer');
-  const pinBadge = document.getElementById('player-pin-badge-val');
-  if (pinBadge) pinBadge.textContent = myPin;
+  setBgMusic('question'); show('qplayer'); _radioDuck(true);
   document.getElementById('pqnum').textContent = qi + 1;
   document.getElementById('pqtxt').textContent = q.text;
   document.getElementById('pqbar').style.width = '100%';
@@ -1341,7 +1346,7 @@ socket.on('rejoin-player-success', data => {
 });
 
 function showPlayerReveal(qi, correctIndexes, playerScores) {
-  clearInts(); stopBgMusic();
+  clearInts(); stopBgMusic(); _radioDuck(false);
   myScore = (playerScores && playerScores[myName]) || myScore;
   const isCorrect = myLastChoice >= 0 && correctIndexes.includes(myLastChoice);
   const answered   = myLastChoice >= 0;
@@ -1477,21 +1482,28 @@ async function handleExcelUpload(event) {
 }
 
 // ══════════════════════ RADYO PLAYER ══════════════════════
-// Türk radyo istasyonları — sunucu proxy üzerinden (CORS sorunu yok)
+// Hazır istasyonlar (proxy üzerinden) + özel URL desteği
+// NOT: Türk istasyonları kendi VPS sunucunuzda çalışır; Replit preview IP'leri
+// Türk CDN'leri tarafından engellenebildiğinden bazı kanallar burada açılmayabilir.
+// Özel URL kutusuna Türk radyo MP3 stream adresini yapıştırarak test edebilirsiniz.
 function _radioProxy(url) { return '/api/radio/stream?url=' + encodeURIComponent(url); }
 const RADIO_STATIONS = [
-  { name:'🎵 TRT FM',        url: _radioProxy('https://trtfm.live.trt.com.tr/master_trtfm.m3u8') },
-  { name:'🎶 TRT Radyo 1',   url: _radioProxy('https://radyo1.live.trt.com.tr/master_radyo1.m3u8') },
-  { name:'🎸 TRT Nağme',     url: _radioProxy('https://trtnagme.live.trt.com.tr/master_trtnagme.m3u8') },
-  { name:'📻 Radyo D',       url: _radioProxy('https://radyod.radyod.com/stream.mp3') },
-  { name:'⚡ Power FM',      url: _radioProxy('https://listen.powerapp.com.tr/power/mp3-128/icecast.audio') },
-  { name:'🔥 Best FM',       url: _radioProxy('https://bestfm.radyo.com.tr/mp3-128/icecast.audio') },
-  { name:'🌍 Joy FM',        url: _radioProxy('https://listen.joytv.com.tr/joyfm/mp3-128/icecast.audio') },
-  { name:'🎹 Slow Türk',     url: _radioProxy('https://listen.joytv.com.tr/slowturk/mp3-128/icecast.audio') },
+  // SomaFM — Replit dahil her yerden çalışır (CORS açık)
+  { name:'🎷 SomaFM – Lounge (Ambient)',  url: _radioProxy('https://ice1.somafm.com/groovesalad-128-mp3') },
+  { name:'🕵 SomaFM – Secret Agent',      url: _radioProxy('https://ice1.somafm.com/secretagent-128-mp3') },
+  { name:'⚡ SomaFM – Underground 80s',   url: _radioProxy('https://ice1.somafm.com/u80s-128-mp3') },
+  { name:'🎸 SomaFM – Indie Pop',         url: _radioProxy('https://ice1.somafm.com/indiepop-128-mp3') },
+  { name:'🌙 SomaFM – Drone Zone',        url: _radioProxy('https://ice1.somafm.com/dronezone-128-mp3') },
+  // TRT — VPS sunucunuzda çalışır (Replit preview'da CDN engelleyebilir)
+  { name:'🎵 TRT FM ⚠️',                 url: _radioProxy('https://trtfm.live.trt.com.tr/master_trtfm.m3u8') },
+  { name:'🎶 TRT Radyo 1 ⚠️',            url: _radioProxy('https://radyo1.live.trt.com.tr/master_radyo1.m3u8') },
+  { name:'🎸 TRT Nağme ⚠️',             url: _radioProxy('https://trtnagme.live.trt.com.tr/master_trtnagme.m3u8') },
 ];
 let radioHls = null, radioPlaying = false, radioCurrent = -1;
-const RADIO_NORMAL_VOL = 0.75;   // normal ses seviyesi
-const RADIO_DUCK_VOL   = 0.20;   // oyun müziği çalarken kısılmış ses
+let _radioDuckIv = null;         // aktif fade interval'i
+let _radioDucked = false;
+const RADIO_NORMAL_VOL = 0.75;
+const RADIO_DUCK_VOL   = 0.18;
 
 function _buildRadioList() {
   const list = document.getElementById('radio-list');
@@ -1557,18 +1569,33 @@ function toggleRadio() {
   else { audio.play().catch(()=>{}); radioPlaying = true; }
   _updateRadioBtn();
 }
-// Radyo sesini kıs/aç — oyun müziğiyle senkronize
+// Radyo sesini kıs/aç — soru gelince kıs, soru bitince aç
+// (müzik açık olsun ya da olmasın, soru fazında radyo kısılır)
 function _radioDuck(duck) {
+  if (_radioDucked === duck) return;   // zaten o haldeyse tekrarlama
+  _radioDucked = duck;
   const audio = document.getElementById('radio-audio');
-  if (!audio) return;
+  if (!audio || !radioPlaying) return;
   const target = duck ? RADIO_DUCK_VOL : RADIO_NORMAL_VOL;
-  // Yumuşak geçiş
-  const step = (target - audio.volume) / 10;
+  if (_radioDuckIv) clearInterval(_radioDuckIv);
+  const steps = 15;
   let count = 0;
-  const iv = setInterval(() => {
-    audio.volume = Math.max(0, Math.min(1, audio.volume + step));
-    if (++count >= 10) { audio.volume = target; clearInterval(iv); }
-  }, 30);
+  const start = audio.volume;
+  _radioDuckIv = setInterval(() => {
+    count++;
+    audio.volume = Math.max(0, Math.min(1, start + (target - start) * (count / steps)));
+    if (count >= steps) { audio.volume = target; clearInterval(_radioDuckIv); _radioDuckIv = null; }
+  }, 25);
+}
+
+function radioCustom() {
+  const url = (document.getElementById('radio-custom-url').value || '').trim();
+  if (!url) { toast('📻 Bir stream URL girin'); return; }
+  radioCurrent = -1;
+  document.querySelectorAll('[id^="radio-s-"]').forEach(b => b.style.background = 'rgba(255,255,255,.06)');
+  document.getElementById('radio-now').textContent = '🔗 Özel URL';
+  // Özel URL'ler proxy üzerinden değil doğrudan denensin (kullanıcı kendi URL'sini biliyor)
+  _radioLoad(url);
 }
 function _updateRadioBtn() {
   const btn = document.getElementById('radio-playbtn');
